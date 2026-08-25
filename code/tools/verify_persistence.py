@@ -10,7 +10,8 @@ the storage behaviour can be observed directly instead of inferred from reading:
   3. the node and edge composition of the memory-derived graph,
   4. every file the pipeline writes, and whether the two GraphML dumps differ,
   5. whether the type (schema) layer receives any PPR seed mass,
-  6. the on-disk form of the chunk / entity / fact vector stores.
+  6. the on-disk form of the chunk / entity / fact vector stores,
+  7. what a non-ASCII (e.g. Chinese) corpus looks like by the time it reaches memory.
 
 Only pandas, pyarrow, python-igraph, numpy and tqdm need to be installed; the
 heavy inference dependencies are replaced with import stubs.
@@ -66,7 +67,7 @@ sys.meta_path.append(_StubFinder())
 from src.MemGraphRAG import MemGraphRAG  # noqa: E402
 from src.Memory import ThreeLayerMemory  # noqa: E402
 from src.utils.config_utils import BaseConfig  # noqa: E402
-from src.utils.misc_utils import compute_mdhash_id  # noqa: E402
+from src.utils.misc_utils import compute_mdhash_id, normalize_triple_entry  # noqa: E402
 
 # src/__init__.py rebinds the name `MemGraphRAG` on the package from the submodule to
 # the class, so the module object has to come out of sys.modules directly.
@@ -246,7 +247,53 @@ def main():
     print("  no schema/ontology embedding store exists; brute-force numpy dot product,")
     print("  no ANN index is ever built.")
 
+    section("7. A non-ASCII corpus on the way into memory")
+    probe_non_ascii_corpus()
+
     print(f"\nArtifacts left in {save_dir}")
+
+
+def probe_non_ascii_corpus():
+    """misc_utils.text_processing keeps only [A-Za-z0-9 ], so CJK text does not survive.
+
+    merge_openie_results stores the text_processing output as ``processed_triple``, and
+    ThreeLayerMemory._triple_tuple_from_openie_item reads ``processed_triple`` first, so
+    whatever OpenIE extracted is already gone before memory.json is written.
+    """
+    raw_triples = [
+        ["北京市人民政府", "制定", "产业扶持政策"],
+        ["小微企业", "适用", "增值税减免"],
+        ["PPP项目", "纳入", "财政部项目库"],
+        ["财政部", "管理", "项目库"],
+    ]
+
+    def as_merge_openie_results_would_store(triples):
+        stored = []
+        for triple in triples:
+            record = normalize_triple_entry(triple)
+            if record is None:
+                continue
+            stored.append({"fact_id": record["fact_id"], "processed_triple": record["triple"],
+                           "triple_str": record["triple_str"], "raw_triple": triple})
+        return stored
+
+    docs = [
+        {"idx": "chunk-0", "passage": "本市对小微企业实施增值税减免。",
+         "extracted_triples": as_merge_openie_results_would_store(raw_triples[:2])},
+        {"idx": "chunk-1", "passage": "PPP项目纳入财政部项目库。",
+         "extracted_triples": as_merge_openie_results_would_store(raw_triples[2:])},
+    ]
+
+    print("  what merge_openie_results persists into openie_results_ner_<llm>.json:")
+    for doc in docs:
+        for entry in doc["extracted_triples"]:
+            print(f"    raw={str(entry['raw_triple']):46s} processed_triple={entry['processed_triple']}")
+
+    memory = ThreeLayerMemory()
+    memory.build_from_raw_openie_results({"docs": docs})
+    print("  fact layer that would reach memory.json:")
+    for fact in memory.fact_layer:
+        print(f"    idx={fact.idx} content={fact.content!r} frequency={fact.frequency}")
 
 
 if __name__ == "__main__":
