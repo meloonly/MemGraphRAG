@@ -52,12 +52,18 @@ class QuerySolution:
             "gold_docs": self.gold_docs,
         }
 
+# Match punctuation and symbols in any script, while keeping letters and digits.
+# For pure-ASCII input these are equivalent to the older '[^A-Za-z0-9 ]' and
+# '[^A-Za-z0-9]', so fact ids of existing English indexes stay stable.
+_PUNCTUATION_PATTERN = re.compile(r'[^\w ]|_')
+_NON_WORD_PATTERN = re.compile(r'\W|_')
+
 def text_processing(text):
     if isinstance(text, list):
         return [text_processing(t) for t in text]
     if not isinstance(text, str):
         text = str(text)
-    return re.sub('[^A-Za-z0-9 ]', ' ', text.lower()).strip()
+    return _PUNCTUATION_PATTERN.sub(' ', text.lower()).strip()
 
 def reformat_openie_results(corpus_openie_results) -> (Dict[str, NerRawOutput], Dict[str, TripleRawOutput]):
     ner_output_dict = {}
@@ -170,6 +176,14 @@ def normalize_triple_entry(entry: Union[List[str], Dict[str, Any]]) -> Optional[
         record["raw_triple"] = raw_triple
 
     return record
+
+def count_word_chars(text: str) -> int:
+    """
+    Count letters and digits in any script, ignoring whitespace and punctuation.
+
+    Used to skip entities that are too short to yield meaningful synonymy edges.
+    """
+    return len(_NON_WORD_PATTERN.sub('', text))
 
 def min_max_normalize(x):
     return (x - np.min(x)) / (np.max(x) - np.min(x))
