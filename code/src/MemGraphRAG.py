@@ -33,7 +33,7 @@ from .prompts.linking import get_query_instruction
 from .prompts.prompt_template_manager import PromptTemplateManager
 from .rerank import DSPyFilter
 from .utils.misc_utils import *
-from .utils.misc_utils import normalize_triple_entry
+from .utils.misc_utils import NON_ALPHANUMERIC_PATTERN, normalize_triple_entry
 from .utils.embed_utils import retrieve_knn
 from .utils.typing import Triple
 from .utils.config_utils import BaseConfig
@@ -901,7 +901,7 @@ class MemGraphRAG:
             )
             for source_id, (neighbor_ids, scores) in neighbors.items():
                 entity = nodes[source_id]["content"]
-                if len(re.sub("[^A-Za-z0-9]", "", entity)) <= 2:
+                if len(NON_ALPHANUMERIC_PATTERN.sub("", entity)) <= 2:
                     continue
                 for target_id, score in zip(neighbor_ids, scores):
                     if source_id == target_id or float(score) < self.global_config.synonymy_edge_sim_threshold:
@@ -1458,7 +1458,7 @@ class MemGraphRAG:
 
             entity = self.entity_id_to_row[node_key]["content"]
 
-            if len(re.sub('[^A-Za-z0-9]', '', entity)) > 2:
+            if len(NON_ALPHANUMERIC_PATTERN.sub('', entity)) > 2:
                 nns = query_node_key2knn_node_keys[node_key]
 
                 num_nns = 0
@@ -1500,7 +1500,8 @@ class MemGraphRAG:
         chunk_keys_to_save = set()
 
         if not self.global_config.force_openie_from_scratch and os.path.isfile(self.openie_results_path):
-            openie_results = json.load(open(self.openie_results_path))
+            with open(self.openie_results_path, 'r', encoding='utf-8') as f:
+                openie_results = json.load(f)
             all_openie_info = openie_results.get('docs', [])
 
             #Standardizing indices for OpenIE Files.
@@ -1598,8 +1599,8 @@ class MemGraphRAG:
         if len(all_openie_info) > 0:
             openie_dict = {'docs': all_openie_info, 'avg_ent_chars': round(sum_phrase_chars / num_phrases, 4),
                            'avg_ent_words': round(sum_phrase_words / num_phrases, 4)}
-            with open(self.openie_results_path, 'w') as f:
-                json.dump(openie_dict, f)
+            with open(self.openie_results_path, 'w', encoding='utf-8') as f:
+                json.dump(openie_dict, f, ensure_ascii=False)
             logger.info(f"OpenIE results saved to {self.openie_results_path}")
 
     def augment_graph(self):

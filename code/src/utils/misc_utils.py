@@ -52,12 +52,17 @@ class QuerySolution:
             "gold_docs": self.gold_docs,
         }
 
+# Both patterns keep alphanumerics of any script, so non-Latin corpora survive normalization.
+PUNCTUATION_PATTERN = re.compile(r'[^\w ]|_')
+NON_ALPHANUMERIC_PATTERN = re.compile(r'\W|_')
+
+
 def text_processing(text):
     if isinstance(text, list):
         return [text_processing(t) for t in text]
     if not isinstance(text, str):
         text = str(text)
-    return re.sub('[^A-Za-z0-9 ]', ' ', text.lower()).strip()
+    return PUNCTUATION_PATTERN.sub(' ', text.lower()).strip()
 
 def reformat_openie_results(corpus_openie_results) -> (Dict[str, NerRawOutput], Dict[str, TripleRawOutput]):
     ner_output_dict = {}
